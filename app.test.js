@@ -1,14 +1,15 @@
 const request = require('supertest');
 const app = require('./app');
 
-describe('GET / Endpoint Validation', () => {
-    it('should respond with status code 200', async () => {
+describe('GET /', () => {
+    it('answers with "Hello World!"', async () => {
         const response = await request(app).get('/');
         expect(response.statusCode).toBe(200);
+        expect(response.text).toBe('Hello World!');
     });
 
-    it('should return "Hello World!" payload text', async () => {
-        const response = await request(app).get('/');
-        expect(response.text).toBe('Hello World!');
+    it('answers 404 for a page that does not exist', async () => {
+        const response = await request(app).get('/missing');
+        expect(response.statusCode).toBe(404);
     });
 });

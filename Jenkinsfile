@@ -1,58 +1,65 @@
 pipeline {
     agent any
 
-    environment {
-        DOCKER_HUB_REPO = 'azwadhq/isec6000-node-app'
-        IMAGE_TAG = "${env.BUILD_NUMBER}"
-        DOCKER_CREDENTIALS_ID = 'docker-hub-credentials'
+    options {
+        skipDefaultCheckout() // the first stage does it
+        timeout(time: 15, unit: 'MINUTES')
     }
 
+    parameters {
+        booleanParam(name: 'PUBLISH', defaultValue: true, description: 'Push the image to Docker Hub when every check has passed')
+    }
+
+    environment {
+        IMAGE = 'azwadhq/isec6000-node-app'
+    }
+
+    // The npm stages run in throwaway containers, as the normal user "node" and not as root.
+    // A stage that fails stops the pipeline, so nothing after it runs.
     stages {
-        stage('Checkout Source') {
+        stage('Checkout') {
             steps {
-                echo 'Checking out source code from GitHub repository...'
                 checkout scm
             }
         }
 
-        stage('Install Dependencies') {
+        stage('Install packages') {
             steps {
-                echo 'Resolving dependencies inside isolated Node container...'
-                sh 'docker run --rm -v $(pwd):/app -w /app node:20-alpine npm install'
+                // "npm ci" installs exactly what the lock file says, or fails
+                sh 'docker run --rm -u node -v "$PWD":/app -w /app node:24-alpine npm ci'
             }
         }
 
-        stage('Automated Unit Testing') {
+        stage('Unit tests') {
             steps {
-                echo 'Executing Jest and Supertest test suites inside isolated Node container...'
-                sh 'docker run --rm -v $(pwd):/app -w /app node:20-alpine npm test'
+                sh 'docker run --rm -u node -v "$PWD":/app -w /app node:24-alpine npm test'
             }
         }
 
-        stage('Static Vulnerability Scanning') {
+        stage('Dependency vulnerability scan') {
             steps {
-                echo 'Executing dynamic dependency vulnerability audit...'
-                // Quality gate: Fails pipeline on high or critical vulnerabilities
-                sh 'docker run --rm -v $(pwd):/app -w /app node:20-alpine npm audit --audit-level=high'
+                // Known high and critical vulnerabilities stop the build
+                sh 'docker run --rm -u node -v "$PWD":/app -w /app node:24-alpine npm audit --audit-level=high'
             }
         }
 
-        stage('Build Docker Image') {
+        stage('Build image') {
             steps {
-                echo "Compiling hardened Docker container image: ${DOCKER_HUB_REPO}:${IMAGE_TAG}..."
                 script {
-                    dockerImage = docker.build("${DOCKER_HUB_REPO}:${IMAGE_TAG}", "-f Dockerfile .")
+                    image = docker.build("${IMAGE}:${BUILD_NUMBER}")
                 }
             }
         }
 
         stage('Push to Docker Hub') {
+            when {
+                expression { params.PUBLISH }
+            }
             steps {
-                echo 'Publishing verified container image to Docker Hub...'
                 script {
-                    docker.withRegistry('', DOCKER_CREDENTIALS_ID) {
-                        dockerImage.push("${IMAGE_TAG}")
-                        dockerImage.push("latest")
+                    docker.withRegistry('', 'docker-hub-credentials') {
+                        image.push()
+                        image.push('latest')
                     }
                 }
             }
@@ -61,14 +68,7 @@ pipeline {
 
     post {
         always {
-            echo 'Pipeline execution cycle completed. Cleaning workspace...'
             cleanWs()
-        }
-        success {
-            echo 'Build, verification, containerization, and publishing succeeded.'
-        }
-        failure {
-            echo 'Pipeline halted. Failure detected in build, automated tests, or security scanning.'
         }
     }
 }

@@ -1,16 +1,19 @@
 {
   "name": "aws-elastic-beanstalk-express-js-sample",
-  "version": "0.0.1",
+  "version": "1.0.0",
+  "description": "Sample Express app with a Jenkins pipeline that tests, scans and packages it",
   "private": true,
+  "main": "app.js",
   "scripts": {
     "start": "node app.js",
-    "test": "jest --runInBand --detectOpenHandles --forceExit"
+    "test": "jest"
   },
+  "license": "MIT-0",
   "dependencies": {
-    "express": "^4.21.2"
+    "express": "^4.22.2"
   },
   "devDependencies": {
-    "jest": "^29.7.0",
-    "supertest": "^7.0.0"
+    "jest": "^30.0.0",
+    "supertest": "^7.1.0"
   }
 }
