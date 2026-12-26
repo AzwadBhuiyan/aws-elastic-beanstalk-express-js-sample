@@ -1,0 +1,35 @@
+name: Checks
+
+# The same gates as the Jenkinsfile, so that anyone can see them pass. Nothing is published here.
+
+on:
+  push:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  app:
+    name: Test, scan and build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install, test and scan
+        run: |
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/app -w /app node:24-alpine \
+            sh -c 'npm ci && npm test && npm audit --audit-level=high'
+      - name: Build the image from a clean copy
+        run: |
+          git clean -fdxq
+          docker build -t app .
+      - name: Run the image and check it
+        run: |
+          docker run -d --name app -p 127.0.0.1:3000:3000 app
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:3000/ | grep -x 'Hello World!'
+          test "$(docker exec app id -un)" = node && echo "runs as node, not root"
+          ! docker exec app touch /app/app.js && echo "cannot change its own code"
+          docker exec app ls /app
